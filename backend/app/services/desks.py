@@ -12,6 +12,13 @@ on that lens.
 Desks live in SystemSetting "desks": {"desks": [{"employeeId", "cameraId", "channelNo", "box": [x1, y1, x2, y2]}]},
 the box being where that person's body is normally seen, in 0-1 fractions of the picture. A person may have a desk on
 each lens. Use lenses that don't move: a pan/tilt lens's desk boxes are wrong once it turns.
+
+Two optional fields per desk, for when something other than the person fits it:
+- "minFit": the overlap needed instead of MIN_IOU. On 27 Nov someone leaning in front of Jawahar's desk fitted it at
+  0.41-0.46 while he sat there at 0.58-0.89.
+- "emptyBox": the box the detector finds there when the desk is empty (usually the empty chair). A body matching it
+  by EMPTY_MATCH is the chair, not the person. On 27 Nov Jawahar's empty chair, [0.63, 0.48, 0.73, 0.66], kept him "in"
+  after he left; sitting, he reaches 0.75-0.88 down the picture.
 """
 
 import logging
@@ -29,6 +36,24 @@ log = logging.getLogger("worksight.desks")
 SEAT = "SEAT"
 MIN_IOU = 0.40  # box overlap that counts as "at the desk"
 MARGIN = 0.15  # the desk must fit this much better than a neighbour's desk on the same lens
+EMPTY_MATCH = 0.70  # a body overlapping a desk's "emptyBox" this much is the empty chair
+
+
+def load_desk_rules(db) -> dict[tuple[str, int, str], tuple[float, list[float] | None]]:
+    """{(camera id, channel, employee id): (min fit, empty-chair box or None)} for desks with their own rules."""
+    row = db.get(SystemSetting, "desks")
+    out = {}
+    for d in ((row.value or {}).get("desks") or []) if row else []:
+        if "minFit" not in d and "emptyBox" not in d:
+            continue
+        try:
+            empty = [float(v) for v in d["emptyBox"]] if d.get("emptyBox") else None
+            if empty and not (len(empty) == 4 and empty[0] < empty[2] and empty[1] < empty[3]):
+                raise ValueError("emptyBox")
+            out[(d["cameraId"], int(d["channelNo"]), d["employeeId"])] = (float(d.get("minFit", MIN_IOU)), empty)
+        except (KeyError, TypeError, ValueError):
+            log.warning("[desks] ignoring malformed minFit/emptyBox: %r", d)
+    return out
 
 
 def load_desks(db) -> dict[tuple[str, int], list[tuple[str, list[float]]]]:
@@ -61,6 +86,7 @@ def desk_sightings(
     """(employee id, time, frames) for each sample_sec slot in [start, end) in which a body sat at that employee's
     desk; frames = how many observations in the slot fit the desk (app.services.headcount weighs them)."""
     out: list[tuple[str, datetime, int]] = []
+    rules = load_desk_rules(db)
     for (camera_id, channel_no), entries in load_desks(db).items():
         # The lens's boxes as four numbers, read from JSON once (MATERIALIZED: else each use below re-parses it).
         obs = (
@@ -85,7 +111,11 @@ def desk_sightings(
                 continue
             mine = _iou(box, desk)
             rivals = [_iou(box, other) for e, other in entries if e != emp]
-            whens.append((and_(mine >= MIN_IOU, *[or_(r < MIN_IOU, mine - r >= MARGIN) for r in rivals]), emp))
+            min_fit, empty = rules.get((camera_id, channel_no, emp), (MIN_IOU, None))
+            conds = [mine >= min_fit, *[or_(r < MIN_IOU, mine - r >= MARGIN) for r in rivals]]
+            if empty:
+                conds.append(func.coalesce(_iou(box, empty), 0.0) < EMPTY_MATCH)
+            whens.append((and_(*conds), emp))
         if not whens:
             continue
         owner = case(*whens, else_=None).label("owner")
