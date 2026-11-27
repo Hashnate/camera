@@ -36,6 +36,13 @@ BIOMETRIC_DIAGNOSTICS_BUFFER: deque = deque(maxlen=200)
 # Two samples of one body (about 3 s apart) overlap far more than this, even when the person stands up or turns.
 # Less means the tracker moved the track number onto someone else.
 JUMP_IOU = 0.3
+STEADY_IOU = 0.5  # a body overlapping its box in the previous frame this much hasn't moved
+BOX_FRESH_SEC = 5.0  # compare with the previous frame's box only when it is this recent
+# Faces seen on a track before a held-back name counts again. Equals the AI's CONFLICT_THRESHOLD: by then the AI drops
+# a name whose face doesn't match the body (identity_latching_engine), so a name still standing is theirs.
+CONFIRM_FACES = 5
+LAST_BOX: Dict[tuple, tuple] = {}  # (camera, channel, track) -> (box, wall time) in the previous frame
+HELD_NAME: Dict[tuple, dict] = {}  # (camera, channel, track) -> {"emp", "faces"}: name held back after a jump
 
 log = logging.getLogger("worksight.tracking")
 
@@ -437,12 +444,37 @@ def ingest_tracking_frame(body: dict = Depends(json_body), db: Session = Depends
         ).all()
         for es in ended_sessions:
             es.ended_at = now
+        for t in ended_track_ids:
+            LAST_BOX.pop((camera_id, channel_no, int(t)), None)
+            HELD_NAME.pop((camera_id, channel_no, int(t)), None)
+    if len(LAST_BOX) > 5000:  # tracks whose end the AI never reported (e.g. it restarted)
+        for k in [k for k, (_, t) in LAST_BOX.items() if now_wall - t > 300]:
+            LAST_BOX.pop(k, None)
+            HELD_NAME.pop(k, None)
+
+    # Which tracks moved since the previous frame. A pan moves everyone; the tracker moving a track number onto another
+    # body moves one box while the people around it stay put.
+    moved: Dict[int, float] = {}
+    for tr in raw_tracks:
+        tid = int(tr.get("trackId", 0))
+        if tid == 0:
+            continue
+        key = (camera_id, channel_no, tid)
+        prev = LAST_BOX.get(key)
+        if prev and now_wall - prev[1] <= BOX_FRESH_SEC:
+            moved[tid] = _box_iou(prev[0], tr.get("boundingBox"))
+        else:  # not seen just now: a new track (numbers restart with the AI service), so no held name carries over
+            HELD_NAME.pop(key, None)
+        LAST_BOX[key] = (tr.get("boundingBox"), now_wall)
+    steady = {t for t, v in moved.items() if v >= STEADY_IOU}
 
     # 4. Synchronize PersonTrackSession in DB
     for tr in raw_tracks:
         tid = int(tr.get("trackId", 0))
         if tid == 0:
             continue
+        key = (camera_id, channel_no, tid)
+        jumped = moved.get(tid, 1.0) < JUMP_IOU and bool(steady - {tid})
         emp_id = tr.get("employeeId")
         identity_status = tr.get("identityStatus", "UNVERIFIED")
         zone_id = tr.get("currentZoneId")
@@ -464,6 +496,36 @@ def ingest_tracking_frame(body: dict = Depends(json_body), db: Session = Depends
         if session and now - session.last_seen_at > STALE_TRACK_AFTER:
             session.ended_at = session.last_seen_at
             session = None
+        # The tracker moved this named track onto another body (it jumped while people around it stayed put), but the
+        # AI keeps the name on the track number: the name ends here and the new body is followed unnamed. 27 Nov:
+        # Muhfees's name went from Muhfees walking past onto Jeeshan sitting nearby, 09:05:08-09:13:22.
+        if (
+            session
+            and session.employee_id
+            and jumped
+            and emp_id in (None, session.employee_id)
+            and session.identity_verification_status != desks.SEAT
+        ):
+            log.info(
+                "[tracking] lens %s track %s jumped to another body: name %s ends at %s",
+                channel_no, tid, session.employee_id, session.last_seen_at,
+            )
+            session.ended_at = session.last_seen_at
+            session = None
+            if emp_id:
+                HELD_NAME[key] = {"emp": emp_id, "faces": 0}
+        # A held-back name counts again only once that person's face keeps matching on the new body, or goes when the
+        # AI drops or changes it.
+        held = HELD_NAME.get(key)
+        if held:
+            if emp_id != held["emp"]:
+                HELD_NAME.pop(key, None)
+            else:
+                held["faces"] += 1 if face_visible else 0
+                if held["faces"] >= CONFIRM_FACES:
+                    HELD_NAME.pop(key, None)
+                else:
+                    emp_id = None
         # The AI now recognises someone else on this body: a weak first match corrected by a stronger one, or the
         # tracker swapped two people. Close the session at its last sighting and start one under the new name, so
         # the first name doesn't stay on the body (26 Nov: Afham's name stayed on Sivathees and then Muhni).
