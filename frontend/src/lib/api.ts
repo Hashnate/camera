@@ -1414,3 +1414,61 @@ export const integrationsApi = {
   deliveries: (id: string) =>
     apiFetch<{ success: boolean; data: WebhookDeliveryInfo[] }>(`/integrations/webhooks/${id}/deliveries`),
 };
+
+// ------------------------------------------------------------- Activity agent (office-PC input presence)
+
+export interface ActivityDevice {
+  id: string;
+  label: string;
+  hostname: string | null;
+  employeeCode: string | null;
+  employeeName: string | null;
+  os: string | null;
+  agentVersion: string | null;
+  lastSeenAt: string | null;
+  noticeAckAt: string | null;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface ActivityDay {
+  date: string;
+  activeSeconds: number;
+  coveredSeconds: number;
+  activeMinutes: number;
+  coveredMinutes: number;
+  seenMinutes: number;
+  longestActiveRunMinutes: number;
+  automationSuspected: boolean;
+  activeButAbsent: boolean;
+  firstActiveAt: string | null;
+  lastActiveAt: string | null;
+}
+
+export interface ActivitySummary {
+  employeeCode: string;
+  fullName: string;
+  from: string;
+  to: string;
+  days: ActivityDay[];
+}
+
+export const activityApi = {
+  devices: () => apiFetch<{ success: boolean; data: ActivityDevice[] }>('/activity/devices'),
+  registerDevice: (body: { label: string; employeeCode?: string; hostname?: string; noticeAck?: boolean }) =>
+    apiFetch<{ success: boolean; data: ActivityDevice & { token: string } }>('/activity/devices', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateDevice: (id: string, body: { label?: string; employeeCode?: string | null; noticeAck?: boolean }) =>
+    apiFetch<{ success: boolean; data: ActivityDevice }>(`/activity/devices/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  revokeDevice: (id: string) =>
+    apiFetch<{ success: boolean; data: ActivityDevice }>(`/activity/devices/${id}/revoke`, { method: 'POST' }),
+  summary: (code: string, from: string, to: string) =>
+    apiFetch<{ success: boolean; data: ActivitySummary }>(
+      `/activity/employees/${encodeURIComponent(code)}/summary?from=${from}&to=${to}`,
+    ),
+};

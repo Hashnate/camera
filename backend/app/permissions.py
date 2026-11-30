@@ -5,8 +5,8 @@ An endpoint that matches no rule is refused, so a new endpoint can't be left ope
 
 Endpoints that don't sign users in at all are outside this table: /api/auth/login, /api/health, the phone
 enrolment link (/api/public/enroll, protected by its one-time token), the AI service's /api/internal/* calls
-(protected by the service key) and the integration API /api/v1/* (protected by API keys and their scopes, see
-app.api_keys).
+(protected by the service key), the integration API /api/v1/* (protected by API keys and their scopes, see
+app.api_keys) and the activity agent's /api/agent/* calls (protected by per-device tokens, see app.activity_tokens).
 """
 
 import re
@@ -113,6 +113,10 @@ ACCESS_RULES: _R = [
     _rule(GET, r"/api/tracking(/.*)?", Perm.REPORTS_VIEW),
     # Reports
     _rule(GET, r"/api/(presence|recognition|analytics|work-hours)/.+", Perm.REPORTS_VIEW),
+    # Activity agent (office-PC input presence): registering/removing a PC is setup; reading activity is a report.
+    # (The agents themselves authenticate with device tokens at /api/agent/*, which is outside this table.)
+    _rule(WRITE, r"/api/activity/devices(/.*)?", Perm.SETUP_MANAGE),
+    _rule(GET, r"/api/activity(/.*)?", Perm.REPORTS_VIEW),
 ]
 
 

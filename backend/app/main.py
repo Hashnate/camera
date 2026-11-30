@@ -15,6 +15,8 @@ from app.database import Base, engine
 from app import v1
 from app.services import webhooks
 from app.routers import (
+    activity,
+    agent,
     analytics,
     attendance,
     auth,
@@ -115,7 +117,7 @@ def health():
     }
 
 
-for module in (auth, work_attendance, presence, zones, tracking, daily_tracking, breaks, cameras, employees, attendance, analytics, faces, enroll_public, recognition, work_hours, work_schedules, internal, settings_router, users, me, integrations):
+for module in (auth, work_attendance, presence, zones, tracking, daily_tracking, breaks, cameras, employees, attendance, analytics, faces, enroll_public, recognition, work_hours, work_schedules, internal, settings_router, users, me, integrations, activity, agent):
     app.include_router(module.router)
 
 app.include_router(presence.internal_router)

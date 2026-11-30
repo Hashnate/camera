@@ -1,0 +1,42 @@
+name: Build Windows agent
+
+# Produces a single self-contained worksight-agent.exe (bundles Python, so employee PCs need nothing installed).
+# Run it from the Actions tab (Run workflow), or push a tag like agent-v0.1.0. Download the exe from the run's
+# Artifacts, or — for a tag — from the Release this creates.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'agent-v*'
+
+permissions:
+  contents: write   # only used to attach the exe to a Release on tag builds
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PyInstaller
+        run: pip install pyinstaller
+
+      - name: Build single exe
+        run: pyinstaller --onefile --console --name worksight-agent agent/worksight_agent.py
+
+      - name: Upload exe artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: worksight-agent-exe
+          path: dist/worksight-agent.exe
+
+      - name: Attach exe to release (tag builds only)
+        if: startsWith(github.ref, 'refs/tags/agent-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/worksight-agent.exe

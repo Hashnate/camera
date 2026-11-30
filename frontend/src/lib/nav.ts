@@ -1,5 +1,6 @@
 import {
   LayoutDashboard,
+  Activity,
   Clock,
   CalendarCheck,
   Cctv,
@@ -58,6 +59,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { name: 'Work Hours', href: '/dashboard/work-hours', icon: Timer, description: 'Time per room, from zone tracking', perm: 'reports.view' },
       { name: 'Breaks & Away', href: '/dashboard/breaks', icon: Coffee, description: 'Breaks and time away from the desk', perm: 'reports.view' },
       { name: 'Analytics', href: '/dashboard/analytics', icon: BarChart3, description: 'Occupancy trends', perm: 'reports.view' },
+      { name: 'Activity', href: '/dashboard/activity', icon: Activity, description: 'Keyboard/mouse active time on office PCs', perm: 'reports.view' },
     ],
   },
   {

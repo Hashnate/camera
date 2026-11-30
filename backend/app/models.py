@@ -982,3 +982,62 @@ class BreakCorrectionAudit(Base):
 
 
 
+
+
+# ---------------------------------------------------------------- activity agent (office-PC input presence)
+
+
+class ActivityDevice(_Timestamps, Base):
+    """One office PC running the WorkSight activity agent.
+
+    The agent proves who it is with a device token (like an API key: a random `ws_agent_...` string shown once,
+    only its SHA-256 hash is stored, and it can be revoked per PC). A device is normally tied to the employee who
+    uses that PC, so manager views can read activity by employee. See app.activity_tokens.
+    """
+
+    __tablename__ = "ActivityDevice"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True, default=_uuid)
+    label: Mapped[str] = mapped_column(Text, nullable=False)  # admin-friendly, e.g. "Reception PC"
+    hostname: Mapped[Optional[str]] = mapped_column(Text)  # as reported by the PC
+    token_prefix: Mapped[str] = mapped_column("tokenPrefix", Text, nullable=False)  # start of the token, to tell them apart
+    token_hash: Mapped[str] = mapped_column("tokenHash", Text, unique=True, nullable=False, info={"private": True})
+    employee_id: Mapped[Optional[str]] = mapped_column("employeeId", Text, _fk("Employee.id", "SET NULL"), index=True)
+    os: Mapped[Optional[str]] = mapped_column(Text)  # e.g. "Windows 11 22H2"
+    agent_version: Mapped[Optional[str]] = mapped_column("agentVersion", Text)
+    # Monitoring notice: when the employee assigned to this PC acknowledged the policy (lawful-basis audit trail).
+    notice_ack_at: Mapped[Optional[datetime]] = mapped_column("noticeAckAt", Timestamp)
+    last_seen_at: Mapped[Optional[datetime]] = mapped_column("lastSeenAt", Timestamp)
+    enrolled_by_id: Mapped[Optional[str]] = mapped_column("enrolledById", Text, _fk("User.id", "SET NULL"))
+    revoked_at: Mapped[Optional[datetime]] = mapped_column("revokedAt", Timestamp)
+
+    employee: Mapped[Optional["Employee"]] = relationship()
+
+
+class ActivityWindow(Base):
+    """Input presence for one fixed time window (default 60s) on one device.
+
+    Privacy by design: this records only THAT input happened, never WHAT. No keystrokes, key codes, text, mouse
+    coordinates or window titles are ever captured or stored. The agent reads the operating system's idle timer
+    (how long since the last input) and the foreground application's NAME -- nothing that can reconstruct content.
+    Rows are append-only and are the raw material for the per-employee "active vs idle" reports.
+    """
+
+    __tablename__ = "ActivityWindow"
+    __table_args__ = (
+        UniqueConstraint("deviceId", "windowStart", name="ActivityWindow_deviceId_windowStart_key"),
+        Index("ActivityWindow_employeeId_windowStart_idx", "employeeId", "windowStart"),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True, default=_uuid)
+    device_id: Mapped[str] = mapped_column("deviceId", Text, _fk("ActivityDevice.id", "CASCADE"), nullable=False)
+    # Denormalised from the device at ingest time, so per-employee queries don't join and survive a device re-assign.
+    employee_id: Mapped[Optional[str]] = mapped_column("employeeId", Text, _fk("Employee.id", "SET NULL"), index=True)
+    window_start: Mapped[datetime] = mapped_column("windowStart", Timestamp, nullable=False)  # naive UTC
+    window_seconds: Mapped[int] = mapped_column("windowSeconds", Integer, default=60, nullable=False)
+    # Seconds within the window that had any keyboard/mouse input (0..windowSeconds). The core "working" signal.
+    active_seconds: Mapped[int] = mapped_column("activeSeconds", Integer, default=0, nullable=False)
+    # Foreground application NAME only (e.g. "chrome", "code", "excel") -- never the window title. Optional.
+    foreground_app: Mapped[Optional[str]] = mapped_column("foregroundApp", Text)
+    locked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)  # screen locked / screensaver
+    created_at: Mapped[datetime] = mapped_column("createdAt", Timestamp, default=utcnow, nullable=False)
