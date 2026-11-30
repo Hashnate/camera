@@ -57,16 +57,17 @@ iOS builds need a Mac with Xcode, or the GitHub Actions workflow below, which bu
 [`.github/workflows/ios-testflight.yml`](../.github/workflows/ios-testflight.yml) runs `flutter analyze` and
 `flutter test`, builds a signed IPA on a macOS runner (Xcode 26, which Apple requires), and uploads it to TestFlight.
 
-**Run it** by pushing a tag that starts with `mobile-v`:
+**Runs automatically** whenever a push to `main` changes anything in `mobile/`. You can also trigger it by pushing a
+tag that starts with `mobile-v`:
 
 ```sh
 git tag mobile-v1.0.0-1 && git push origin mobile-v1.0.0-1
 ```
 
-or from the Actions tab, "iOS TestFlight" → "Run workflow" (that button appears only once the workflow file is on
-`main`). The version comes from `pubspec.yaml` (`version: 1.0.0+…`); the build number is the workflow's run number,
-or the one you type when running it by hand. TestFlight rejects a build number that isn't higher than the last one
-uploaded for the same version. Builds show up in App Store Connect after 5 to 30 minutes of processing.
+or from the Actions tab, "iOS TestFlight" → "Run workflow". The version comes from `pubspec.yaml` (`version: 1.0.0+…`);
+the whole-number build number is picked automatically (higher than the latest build already in App Store Connect for
+that version, the workflow run number, and `pubspec.yaml`). Builds show up in App Store Connect after 5 to 30 minutes
+of processing.
 
 macOS runners use GitHub Actions minutes at 10 times the Linux rate on private repositories, so one run costs
 roughly 100 to 200 included minutes.

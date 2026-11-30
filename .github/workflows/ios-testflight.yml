@@ -1,7 +1,8 @@
 # Builds the WorkSight manager app (mobile/) for iOS and uploads it to TestFlight.
 #
-# Runs when you push a tag starting with "mobile-v" (e.g. mobile-v1.0.0-1), or from the
-# Actions tab with "Run workflow" (that button only shows once this file is on main).
+# Runs automatically whenever a push to main changes mobile/, when you push a tag
+# starting with "mobile-v" (e.g. mobile-v1.0.0-1), or from the Actions tab with
+# "Run workflow". Build numbers are incremented automatically.
 #
 # One-time Apple setup and the six repository secrets it needs: mobile/README.md,
 # "Release to TestFlight".
@@ -10,12 +11,11 @@ name: iOS TestFlight
 
 on:
   workflow_dispatch:
-    inputs:
-      build_number:
-        description: "Build number (blank = this run's number). Must be higher than the last upload of this version."
-        required: false
-        type: string
   push:
+    branches:
+      - main
+    paths:
+      - "mobile/**"
     tags:
       - "mobile-v*"
 
@@ -53,20 +53,24 @@ jobs:
       - run: flutter analyze
       - run: flutter test
 
-  # Cheap Linux check that Apple accepts the API key and the app record exists, so a wrong
-  # key fails in seconds instead of after a macOS build.
+  # Cheap Linux check that Apple accepts the API key, the app record exists, and what
+  # build number comes next, so a wrong key fails in seconds instead of after a macOS build.
   apple-key:
     name: Check App Store Connect key
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      build_number: ${{ steps.check.outputs.build_number }}
     steps:
       - uses: actions/checkout@v6
       - run: pip install --quiet "pyjwt[crypto]"
-      - name: Ask App Store Connect for the app
+      - name: Ask App Store Connect for the app and next build number
+        id: check
         env:
           KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           BUNDLE_ID="$(grep -oE 'PRODUCT_BUNDLE_IDENTIFIER = [^;]+;' ios/Runner.xcodeproj/project.pbxproj \
             | grep -v RunnerTests | head -1 | sed -E 's/.*= ([^;]+);/\1/')"
@@ -228,16 +232,16 @@ jobs:
 
       - name: Build IPA
         env:
-          BUILD_NUMBER_INPUT: ${{ inputs.build_number }}
+          AUTO_BUILD_NUMBER: ${{ needs.apple-key.outputs.build_number }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
-          build_number="${BUILD_NUMBER_INPUT:-$RUN_NUMBER}"
+          build_number="${AUTO_BUILD_NUMBER:-$RUN_NUMBER}"
           if ! [[ "$build_number" =~ ^[0-9]+$ ]]; then
             echo "::error::Build number must be a whole number, got '$build_number'."
             exit 1
           fi
-          build_name="$(sed -nE 's/^version:[[:space:]]*([^+[:space:]]+).*/\1/p' pubspec.yaml)"
+          build_name="$(sed -nE "s/^version:[[:space:]]*['\"]?([^+[:space:]'\"]+).*/\1/p" pubspec.yaml | head -1)"
           echo "BUILD_NAME=$build_name" >> "$GITHUB_ENV"
           echo "BUILD_NUMBER=$build_number" >> "$GITHUB_ENV"
 
