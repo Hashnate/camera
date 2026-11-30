@@ -178,5 +178,37 @@ class ApiClient {
   Uri previewUri(String cameraId, int channelNo, {int? bust}) =>
       uri('/cameras/$cameraId/preview', {'channel': '$channelNo', if (bust != null) 't': '$bust'});
 
+  // ---------------------------------------------------------------- activity
+
+  /// Every monitored employee over a range, ranked by active time.
+  Future<List<ActivityTeamRow>> activityTeam(String from, String to) async {
+    final data = await getJson('/activity/team', query: {'from': from, 'to': to});
+    final d = _as<Map>(data['data']);
+    final list = d?['employees'];
+    if (list is! List) return const [];
+    return list.whereType<Map>().map((e) => ActivityTeamRow.fromJson(e.cast<String, dynamic>())).toList();
+  }
+
+  /// One employee's activity detail (verdict, apps, productivity, per day) over a range.
+  Future<ActivitySummary> activitySummary(String code, String from, String to) async {
+    final data = await getJson('/activity/employees/$code/summary', query: {'from': from, 'to': to});
+    final d = _as<Map>(data['data']);
+    if (d == null) throw ApiException('Unexpected answer from the server.');
+    return ActivitySummary.fromJson(d.cast<String, dynamic>());
+  }
+
+  /// Who is active right now across every PC. Never throws (the live strip is secondary).
+  Future<ActivityLive?> activityLive() async {
+    try {
+      final data = await getJson('/activity/live');
+      final d = _as<Map>(data['data']);
+      return d == null ? null : ActivityLive.fromJson(d.cast<String, dynamic>());
+    } on ApiException {
+      return null;
+    }
+  }
+
+  static T? _as<T>(Object? v) => v is T ? v : null;
+
   void close() => _http.close();
 }

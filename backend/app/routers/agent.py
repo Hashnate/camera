@@ -119,6 +119,7 @@ def ingest(body: dict = Depends(json_body), device: AgentDevice = Depends(curren
             "window_start": _parse_start(w.get("start")),
             "window_seconds": seconds,
             "active_seconds": 0 if locked else active,
+            "mouse_events": 0 if locked else max(0, min(int(w.get("mouseEvents") or 0), 1_000_000)),
             "foreground_app": None if locked else _clean_app(w.get("app")),
             "locked": locked,
         }
@@ -131,6 +132,7 @@ def ingest(body: dict = Depends(json_body), device: AgentDevice = Depends(curren
                 # ORM attribute -> column), so these MUST be the real DB column names, not the snake_case attrs.
                 set_={
                     "activeSeconds": row["active_seconds"],
+                    "mouseEvents": row["mouse_events"],
                     "foregroundApp": row["foreground_app"],
                     "locked": row["locked"],
                     "windowSeconds": row["window_seconds"],

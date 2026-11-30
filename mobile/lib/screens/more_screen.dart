@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'activity_screen.dart';
 import '../session.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -38,6 +39,30 @@ class MoreScreen extends StatelessWidget {
                         style: const TextStyle(fontSize: 12.5, color: C.muted)),
                   ]),
                 ),
+              ]),
+            ),
+            const SizedBox(height: 12),
+            Panel(
+              onTap: () =>
+                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ActivityScreen())),
+              child: Row(children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: C.blueSoft, borderRadius: BorderRadius.circular(12)),
+                  child: const Icon(Icons.desktop_windows_outlined, color: C.ink, size: 22),
+                ),
+                const SizedBox(width: 14),
+                const Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Activity', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.ink)),
+                    SizedBox(height: 2),
+                    Text('Active keyboard/mouse time on office PCs',
+                        style: TextStyle(fontSize: 12.5, color: C.muted)),
+                  ]),
+                ),
+                const Icon(Icons.chevron_right, color: C.faint),
               ]),
             ),
             const SizedBox(height: 12),

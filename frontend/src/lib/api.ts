@@ -1437,12 +1437,76 @@ export interface ActivityDay {
   coveredSeconds: number;
   activeMinutes: number;
   coveredMinutes: number;
+  idleMinutes: number;
   seenMinutes: number;
+  mouseEvents: number;
+  hourly: number[]; // active minutes per hour, index 0..23
   longestActiveRunMinutes: number;
+  isWorkingDay: boolean;
+  expectedMinutes: number;
   automationSuspected: boolean;
   activeButAbsent: boolean;
+  shortDay: boolean;
   firstActiveAt: string | null;
   lastActiveAt: string | null;
+}
+
+export type AppCategory = 'productive' | 'neutral' | 'distracting';
+
+export interface ActivityApp {
+  app: string;
+  minutes: number;
+  category: AppCategory;
+}
+
+export interface ActivityProductivity {
+  productiveMinutes: number;
+  neutralMinutes: number;
+  distractingMinutes: number;
+  productivePct: number | null;
+}
+
+export interface ActivityInsights {
+  activeMinutesTotal: number;
+  seenMinutesTotal: number;
+  expectedMinutesPast: number;
+  utilizationPct: number | null;
+  avgStart: string | null;
+  scheduleStart: string | null;
+  peakHour: number | null;
+  flaggedDays: number;
+  productivePct: number | null;
+  distractingMinutes: number;
+  topApps: string[];
+}
+
+export interface TeamRow {
+  employeeCode: string;
+  fullName: string;
+  activeMinutes: number;
+  idleMinutes: number;
+  seenMinutes: number;
+  mouseEvents: number;
+  expectedMinutes: number;
+  utilizationPct: number | null;
+  productivePct: number | null;
+  lastActiveAt: string | null;
+  activeButAbsent: boolean;
+  hasData: boolean;
+}
+
+export interface TeamBoard {
+  from: string;
+  to: string;
+  employees: TeamRow[];
+}
+
+export interface ActivityScheduleInfo {
+  name: string;
+  startTime: string;
+  endTime: string;
+  workingDays: number[]; // ISO weekday 1=Mon..7=Sun
+  expectedMinutes: number;
 }
 
 export interface ActivitySummary {
@@ -1450,11 +1514,37 @@ export interface ActivitySummary {
   fullName: string;
   from: string;
   to: string;
+  schedule: ActivityScheduleInfo | null;
+  apps: ActivityApp[];
+  productivity: ActivityProductivity;
+  insights: ActivityInsights;
   days: ActivityDay[];
+}
+
+export type LiveState = 'active' | 'idle' | 'away' | 'offline';
+
+export interface LiveDevice {
+  deviceId: string;
+  label: string;
+  employeeCode: string | null;
+  employeeName: string | null;
+  state: LiveState;
+  app: string | null;
+  activeSeconds: number;
+  windowSeconds: number;
+  lastAt: string | null;
+}
+
+export interface LiveBoard {
+  at: string;
+  devices: LiveDevice[];
 }
 
 export const activityApi = {
   devices: () => apiFetch<{ success: boolean; data: ActivityDevice[] }>('/activity/devices'),
+  live: () => apiFetch<{ success: boolean; data: LiveBoard }>('/activity/live'),
+  team: (from: string, to: string) =>
+    apiFetch<{ success: boolean; data: TeamBoard }>(`/activity/team?from=${from}&to=${to}`),
   registerDevice: (body: { label: string; employeeCode?: string; hostname?: string; noticeAck?: boolean }) =>
     apiFetch<{ success: boolean; data: ActivityDevice & { token: string } }>('/activity/devices', {
       method: 'POST',

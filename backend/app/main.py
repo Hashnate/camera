@@ -58,6 +58,8 @@ async def lifespan(_app: FastAPI):
             'CREATE INDEX IF NOT EXISTS "RecognitionEvent_attendanceRecordId_seenAt_idx" '
             'ON "RecognitionEvent" ("attendanceRecordId", "seenAt")'
         )
+        # Activity agent: mouse-event count, added after the table first shipped (create_all never alters tables).
+        conn.exec_driver_sql('ALTER TABLE "ActivityWindow" ADD COLUMN IF NOT EXISTS "mouseEvents" INTEGER NOT NULL DEFAULT 0')
         # Columns added for the Settings page (create_all never alters existing tables).
         conn.exec_driver_sql('ALTER TABLE "Camera" ADD COLUMN IF NOT EXISTS "isEnabled" BOOLEAN NOT NULL DEFAULT true')
         conn.exec_driver_sql(

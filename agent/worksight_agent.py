@@ -38,7 +38,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
-AGENT_VERSION = "0.1.0"
+AGENT_VERSION = "0.2.0"
 DEFAULT_SERVER = "https://worksight.hashnate.com"
 log = logging.getLogger("worksight-agent")
 
@@ -65,6 +65,12 @@ class _Platform:
 
     def foreground_app(self) -> "str | None":
         return None
+
+    def cursor_pos(self) -> "tuple[int, int] | None":
+        return None
+
+    def mouse_buttons(self) -> dict:
+        return {}
 
 
 class _Windows(_Platform):
@@ -122,6 +128,18 @@ class _Windows(_Platform):
             return name.lower() or None
         finally:
             self.kernel32.CloseHandle(h)
+
+    def cursor_pos(self) -> "tuple[int, int] | None":
+        pt = self.wintypes.POINT()
+        if self.user32.GetCursorPos(self.ctypes.byref(pt)):
+            return (pt.x, pt.y)
+        return None
+
+    def mouse_buttons(self) -> dict:
+        # Physical up/down state of the three mouse buttons (VK_LBUTTON/RBUTTON/MBUTTON). Reads BUTTON STATE only --
+        # never keyboard keys, never what the cursor points at. Used to count clicks via up->down transitions.
+        g = self.user32.GetAsyncKeyState
+        return {vk: bool(g(vk) & 0x8000) for vk in (0x01, 0x02, 0x04)}
 
 
 def make_platform() -> _Platform:
@@ -210,35 +228,58 @@ class Agent:
         return {"hostname": self.hostname, "os": self.os_name, "agentVersion": AGENT_VERSION}
 
     def collect_window(self) -> dict:
-        """Run one window: sample the idle timer every sampleSeconds; return the window record."""
+        """Run one window: poll input state about once a second; return the window record.
+
+        Keyboard is never inspected -- activeSeconds comes from the OS idle timer, which is the combined
+        keyboard+mouse "seconds since the last input". Mouse activity IS counted, without reading cursor position
+        or any key: mouseEvents = the number of ~1s slices in which the mouse moved, plus button-down (click)
+        transitions. No coordinates, no key codes, no content -- only these counts.
+        """
         window_seconds = int(self.cfg["windowSeconds"])
-        sample_seconds = max(1, int(self.cfg["sampleSeconds"]))
+        poll = 1.0  # fine enough for mouse movement and clicks; the ctypes calls are microseconds
         collect_app = bool(self.cfg["collectForegroundApp"])
+        app_every = max(1, int(5 / poll))  # sample the foreground app about every 5s
         start = datetime.now(timezone.utc).astimezone()  # tz-aware -> isoformat carries the office offset
 
-        active_seconds = 0
+        active_seconds = 0.0
         unlocked_samples = 0
+        mouse_events = 0
         app_counts: dict = {}
+        last_pos = None
+        btn_prev = {0x01: False, 0x02: False, 0x04: False}
+        i = 0
         deadline = time.monotonic() + window_seconds
         while time.monotonic() < deadline and not self._stop:
             if self.plat.is_locked():
-                pass  # locked/away: not active, no app
+                last_pos = None  # don't count a cursor jump across a lock/unlock
+                btn_prev = {0x01: False, 0x02: False, 0x04: False}
             else:
                 unlocked_samples += 1
-                if self.plat.idle_seconds() < sample_seconds:
-                    active_seconds += sample_seconds  # input happened within this slice
-                if collect_app:
+                if self.plat.idle_seconds() < poll:
+                    active_seconds += poll  # any keyboard OR mouse input in this slice
+                pos = self.plat.cursor_pos()
+                if pos is not None:
+                    if last_pos is not None and pos != last_pos:
+                        mouse_events += 1  # the mouse moved during this slice
+                    last_pos = pos
+                for vk, down in self.plat.mouse_buttons().items():
+                    if down and not btn_prev.get(vk, False):
+                        mouse_events += 1  # a button went down (a click)
+                    btn_prev[vk] = down
+                if collect_app and i % app_every == 0:
                     app = self.plat.foreground_app()
                     if app:
                         app_counts[app] = app_counts.get(app, 0) + 1
-            time.sleep(sample_seconds)
+            i += 1
+            time.sleep(poll)
 
         locked = unlocked_samples == 0
         app = max(app_counts, key=app_counts.get) if app_counts else None
         return {
             "start": start.isoformat(timespec="seconds"),
             "seconds": window_seconds,
-            "activeSeconds": min(active_seconds, window_seconds),
+            "activeSeconds": min(int(round(active_seconds)), window_seconds),
+            "mouseEvents": 0 if locked else mouse_events,
             "app": None if locked else app,
             "locked": locked,
         }

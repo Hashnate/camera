@@ -421,3 +421,152 @@ class Camera {
     );
   }
 }
+
+// ---------------------------------------------------------------- activity (office-PC input presence)
+
+List<double> _dblList(Object? v) =>
+    v is List ? v.map((e) => e is num ? e.toDouble() : 0.0).toList() : const <double>[];
+List<String> _strList(Object? v) => v is List ? v.map((e) => e.toString()).toList() : const <String>[];
+int? _optInt(Object? v) => v is num ? v.round() : null;
+
+/// One employee's totals over a range, for the team overview.
+class ActivityTeamRow {
+  ActivityTeamRow.fromJson(Map<String, dynamic> j)
+      : employeeCode = _str(j['employeeCode']),
+        fullName = _str(j['fullName']),
+        activeMinutes = _dbl(j['activeMinutes']),
+        idleMinutes = _dbl(j['idleMinutes']),
+        seenMinutes = _int(j['seenMinutes']),
+        mouseEvents = _int(j['mouseEvents']),
+        expectedMinutes = _int(j['expectedMinutes']),
+        utilizationPct = _optInt(j['utilizationPct']),
+        productivePct = _optInt(j['productivePct']),
+        lastActiveAt = _time(j['lastActiveAt']),
+        activeButAbsent = _bool(j['activeButAbsent']),
+        hasData = _bool(j['hasData']);
+
+  final String employeeCode, fullName;
+  final double activeMinutes, idleMinutes;
+  final int seenMinutes, mouseEvents, expectedMinutes;
+  final int? utilizationPct, productivePct;
+  final DateTime? lastActiveAt;
+  final bool activeButAbsent, hasData;
+}
+
+class ActivityApp {
+  ActivityApp.fromJson(Map<String, dynamic> j)
+      : app = _str(j['app']),
+        minutes = _dbl(j['minutes']),
+        category = _str(j['category']);
+  final String app, category;
+  final double minutes;
+}
+
+class ActivityProductivity {
+  ActivityProductivity.fromJson(Map<String, dynamic> j)
+      : productiveMinutes = _dbl(j['productiveMinutes']),
+        neutralMinutes = _dbl(j['neutralMinutes']),
+        distractingMinutes = _dbl(j['distractingMinutes']),
+        productivePct = _optInt(j['productivePct']);
+  final double productiveMinutes, neutralMinutes, distractingMinutes;
+  final int? productivePct;
+  double get total => productiveMinutes + neutralMinutes + distractingMinutes;
+}
+
+class ActivityInsights {
+  ActivityInsights.fromJson(Map<String, dynamic> j)
+      : activeMinutesTotal = _dbl(j['activeMinutesTotal']),
+        seenMinutesTotal = _int(j['seenMinutesTotal']),
+        expectedMinutesPast = _int(j['expectedMinutesPast']),
+        utilizationPct = _optInt(j['utilizationPct']),
+        avgStart = _nonEmpty(j['avgStart']),
+        scheduleStart = _nonEmpty(j['scheduleStart']),
+        peakHour = _optInt(j['peakHour']),
+        flaggedDays = _int(j['flaggedDays']),
+        productivePct = _optInt(j['productivePct']),
+        distractingMinutes = _dbl(j['distractingMinutes']),
+        topApps = _strList(j['topApps']);
+  final double activeMinutesTotal, distractingMinutes;
+  final int seenMinutesTotal, expectedMinutesPast, flaggedDays;
+  final int? utilizationPct, peakHour, productivePct;
+  final String? avgStart, scheduleStart;
+  final List<String> topApps;
+}
+
+class ActivitySchedule {
+  ActivitySchedule.fromJson(Map<String, dynamic> j)
+      : name = _str(j['name']),
+        startTime = _str(j['startTime']),
+        endTime = _str(j['endTime']),
+        workingDays = (j['workingDays'] is List) ? (j['workingDays'] as List).map(_int).toList() : const [],
+        expectedMinutes = _int(j['expectedMinutes']);
+  final String name, startTime, endTime;
+  final List<int> workingDays;
+  final int expectedMinutes;
+}
+
+class ActivityDay {
+  ActivityDay.fromJson(Map<String, dynamic> j)
+      : date = _str(j['date']),
+        activeMinutes = _dbl(j['activeMinutes']),
+        coveredMinutes = _dbl(j['coveredMinutes']),
+        idleMinutes = _dbl(j['idleMinutes']),
+        seenMinutes = _int(j['seenMinutes']),
+        mouseEvents = _int(j['mouseEvents']),
+        hourly = _dblList(j['hourly']),
+        expectedMinutes = _int(j['expectedMinutes']),
+        isWorkingDay = _bool(j['isWorkingDay']),
+        automationSuspected = _bool(j['automationSuspected']),
+        activeButAbsent = _bool(j['activeButAbsent']),
+        shortDay = _bool(j['shortDay']),
+        firstActiveAt = _time(j['firstActiveAt']),
+        lastActiveAt = _time(j['lastActiveAt']);
+  final String date;
+  final double activeMinutes, coveredMinutes, idleMinutes;
+  final int seenMinutes, mouseEvents, expectedMinutes;
+  final List<double> hourly;
+  final bool isWorkingDay, automationSuspected, activeButAbsent, shortDay;
+  final DateTime? firstActiveAt, lastActiveAt;
+  bool get hasData => coveredMinutes > 0;
+}
+
+class ActivitySummary {
+  ActivitySummary.fromJson(Map<String, dynamic> j)
+      : employeeCode = _str(j['employeeCode']),
+        fullName = _str(j['fullName']),
+        from = _str(j['from']),
+        to = _str(j['to']),
+        schedule = j['schedule'] is Map ? ActivitySchedule.fromJson(_map(j['schedule'])) : null,
+        apps = _list(j['apps']).map(ActivityApp.fromJson).toList(),
+        productivity = ActivityProductivity.fromJson(_map(j['productivity'])),
+        insights = ActivityInsights.fromJson(_map(j['insights'])),
+        days = _list(j['days']).map(ActivityDay.fromJson).toList();
+  final String employeeCode, fullName, from, to;
+  final ActivitySchedule? schedule;
+  final List<ActivityApp> apps;
+  final ActivityProductivity productivity;
+  final ActivityInsights insights;
+  final List<ActivityDay> days;
+}
+
+class ActivityLiveDevice {
+  ActivityLiveDevice.fromJson(Map<String, dynamic> j)
+      : deviceId = _str(j['deviceId']),
+        label = _str(j['label']),
+        employeeName = _nonEmpty(j['employeeName']),
+        state = _str(j['state']),
+        app = _nonEmpty(j['app']),
+        lastAt = _time(j['lastAt']);
+  final String deviceId, label, state;
+  final String? employeeName, app;
+  final DateTime? lastAt;
+  String get who => employeeName ?? label;
+}
+
+class ActivityLive {
+  ActivityLive.fromJson(Map<String, dynamic> j)
+      : at = _time(j['at']),
+        devices = _list(j['devices']).map(ActivityLiveDevice.fromJson).toList();
+  final DateTime? at;
+  final List<ActivityLiveDevice> devices;
+}

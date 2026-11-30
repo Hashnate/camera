@@ -1037,6 +1037,9 @@ class ActivityWindow(Base):
     window_seconds: Mapped[int] = mapped_column("windowSeconds", Integer, default=60, nullable=False)
     # Seconds within the window that had any keyboard/mouse input (0..windowSeconds). The core "working" signal.
     active_seconds: Mapped[int] = mapped_column("activeSeconds", Integer, default=0, nullable=False)
+    # Mouse activity count (movements + clicks). Counts only -- no coordinates, no keys, no content. Keyboard is
+    # not counted separately; it stays part of activeSeconds via the OS idle timer.
+    mouse_events: Mapped[int] = mapped_column("mouseEvents", Integer, default=0, server_default="0", nullable=False)
     # Foreground application NAME only (e.g. "chrome", "code", "excel") -- never the window title. Optional.
     foreground_app: Mapped[Optional[str]] = mapped_column("foregroundApp", Text)
     locked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)  # screen locked / screensaver
